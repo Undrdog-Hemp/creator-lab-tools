@@ -1,0 +1,35 @@
+name: Release Creator Lab tools
+on:
+  push:
+    tags: ["20*"]
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build manifest
+        run: |
+          set -euo pipefail
+          python3 - "$GITHUB_REF_NAME" <<'PY'
+          import hashlib, json, pathlib, sys
+          files = sorted(p for p in pathlib.Path("tools").iterdir() if p.is_file())
+          manifest = {"version": sys.argv[1], "repository": "Undrdog-Hemp/creator-lab-tools",
+                      "files": [{"name": p.name, "sha256": hashlib.sha256(p.read_bytes()).hexdigest()} for p in files]}
+          pathlib.Path("manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+          PY
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            tools/*
+            manifest.json
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" tools/* manifest.json --title "Creator Lab tools $GITHUB_REF_NAME" --notes "Helper scripts the Creator Lab setup asks Claude to run. Verify with the steps in README.md."
